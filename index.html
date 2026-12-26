@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TerraForge — Procedural 3D Terrain Studio | Pahad banao, udaan bharo</title>
+<meta name="description" content="Generate a whole 3D landscape from one seed number. Drag to orbit, fly over procedural mountains, flood valleys, read the contour map and save your worlds — real noise maths, entirely in your browser.">
+<meta property="og:title" content="TerraForge — Procedural 3D Terrain Studio">
+<meta property="og:description" content="One seed, one whole landscape. Orbit, fly over, flood and survey procedural 3D terrain in your browser.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f2ead8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23f2ead8'/%3E%3Cpath d='M6 48 L24 18 L34 34 L42 22 L58 48 Z' fill='%233d5a3c'/%3E%3Cpath d='M24 18 L29 26 L24 29 L19 25 Z' fill='%23fffdf4'/%3E%3Cpath d='M6 54 Q20 49 32 54 T58 54' stroke='%23b4552d' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,900&family=IBM+Plex+Mono:wght@400;600&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#"><span class="brand-mark" aria-hidden="true">▲</span> TerraForge</a>
+  <span class="survey-tag">SURVEY SHEET № 77 · PROCEDURAL CARTOGRAPHY</span>
+  <button class="chip-btn" id="randomTop" type="button">🎲 New world</button>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="kicker">Ek seed number. Poora pahad.</p>
+      <h1>Forge a landscape,<br><em>then fly over it.</em></h1>
+      <p class="lede">Every mountain below is real maths — layered value-noise turned into a 3D heightmap you can orbit with your finger, flood with water, and survey like a cartographer. Same seed, same world, every time.</p>
+      <div class="hero-actions">
+        <button class="btn primary" id="flyBtn" type="button">▶ Start flyover</button>
+        <button class="btn" id="regenBtn" type="button">⟳ Regenerate</button>
+      </div>
+      <p class="honest">100% in-browser. No uploads, no fake satellite data — the terrain is generated from the seed you see.</p>
+    </div>
+    <dl class="stat-ledger" aria-label="Terrain statistics">
+      <div><dt>Peak</dt><dd><span data-count id="statPeak">0</span><small> m</small></dd></div>
+      <div><dt>Land above water</dt><dd><span data-count id="statLand">0</span><small>%</small></dd></div>
+      <div><dt>Avg slope</dt><dd><span data-count id="statSlope">0</span><small>°</small></dd></div>
+      <div><dt>Seed</dt><dd id="statSeed">—</dd></div>
+    </dl>
+  </section>
+
+  <section class="stage-card" aria-label="3D terrain viewport">
+    <div class="stage-head">
+      <div class="compass" aria-hidden="true"><span id="compassNeedle">➤</span><small>N</small></div>
+      <p class="coords" id="coords">Drag to orbit · scroll / pinch to zoom · tap the map to drop a survey pin</p>
+      <div class="seg" role="group" aria-label="Render mode">
+        <button type="button" data-mode="solid" aria-pressed="true">Solid</button>
+        <button type="button" data-mode="contour" aria-pressed="false">Contour</button>
+        <button type="button" data-mode="wire" aria-pressed="false">Wire</button>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="terrain" aria-label="Interactive 3D terrain. Use arrow keys to orbit when focused." tabindex="0"></canvas>
+      <div class="stamp" id="stamp" aria-hidden="true">SURVEYED ✓</div>
+    </div>
+    <div class="stage-foot">
+      <label>☀ Sun angle <input type="range" id="sunRange" min="0" max="360" value="135"></label>
+      <label>🌊 Water level <input type="range" id="waterRange" min="0" max="70" value="18"></label>
+      <label>🏔 Mountain height <input type="range" id="heightRange" min="40" max="160" value="100"></label>
+    </div>
+  </section>
+
+  <section class="grid">
+    <article class="panel presets">
+      <h2><span class="no">01</span> Choose a landform</h2>
+      <div class="preset-list" id="presetList"></div>
+      <div class="seed-row">
+        <label for="seedInput">Seed</label>
+        <input id="seedInput" inputmode="numeric" autocomplete="off">
+        <button class="btn small" id="seedGo" type="button">Forge it</button>
+      </div>
+      <label class="slider-label">Ruggedness <input type="range" id="roughRange" min="20" max="100" value="62"></label>
+      <p class="note">Ruggedness changes how sharply ridges fold. Regenerate to apply a new seed — water, sun and height update live.</p>
+    </article>
+
+    <article class="panel map-panel">
+      <h2><span class="no">02</span> Contour survey map</h2>
+      <canvas id="map2d" aria-label="Top-down contour map. Tap to place a survey pin."></canvas>
+      <p class="pin-readout" id="pinReadout">Tap anywhere on the map — elevation, slope and grid reference appear here.</p>
+      <canvas id="profile" aria-label="East-west elevation profile through the centre of the terrain"></canvas>
+      <p class="note">Elevation profile, west → east through the centre line.</p>
+    </article>
+
+    <article class="panel worlds">
+      <h2><span class="no">03</span> Your saved worlds</h2>
+      <div class="world-actions">
+        <button class="btn small primary" id="saveWorld" type="button">＋ Save this world</button>
+        <button class="btn small" id="exportPng" type="button">⬇ Export PNG</button>
+        <button class="btn small" id="copySeed" type="button">⧉ Copy seed link</button>
+      </div>
+      <div id="worldList" class="world-list"></div>
+      <p class="empty" id="worldEmpty">No saved worlds yet. Forge one you like, then pin it here — it stays in this browser.</p>
+      <h3>How the forge works</h3>
+      <ul class="how">
+        <li><strong>Value noise × 5 octaves</strong> — smooth random hills stacked at shrinking scales.</li>
+        <li><strong>Ridge folding</strong> — <code>1 − |noise|</code> turns round hills into sharp Sahyadri-style crests.</li>
+        <li><strong>Software 3D</strong> — 6,000+ shaded polygons, painter-sorted every frame. No WebGL needed.</li>
+        <li><strong>Deterministic</strong> — share the seed link and a friend gets the exact same mountains.</li>
+      </ul>
+    </article>
+  </section>
+</main>
+
+<footer>
+  <p>TerraForge · Project № 77 of the road to 100 · Built by <a href="https://siddhesh3586.github.io/">Siddhesh Mahadik</a></p>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+<script src="gsap-enhance.js" defer></script>
+</body>
+</html>
